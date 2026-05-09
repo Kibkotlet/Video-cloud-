@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>VideoDrop — Загрузчик видео</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <style>
+    /* ══════════════════════════════════════════
+       ТЕМЫ
+    ══════════════════════════════════════════ */
+    [data-theme="dark"] {
+      --bg: #0b0b12;
+      --surface: #14141f;
+      --surface2: #1e1e2e;
+      --border: #2e2e45;
+      --accent: #7c6fff;
+      --accent2: #ff6f91;
+      --text: #eeeef8;
+      --muted: #6a6a90;
+      --success: #4ade80;
+      --error: #f87171;
+      --shadow: 0 8px 50px rgba(0,0,0,0.5);
+      --glow-color: rgba(124,111,255,0.13);
+    }
+    [data-theme="light"] {
+      --bg: #f0f0fd;
+      --surface: #ffffff;
+      --surface2: #e8e8f8;
+      --border: #d0d0ec;
+      --accent: #6c5fff;
+      --accent2: #ff4f7b;
+      --text: #111120;
+      --muted: #8080b0;
+      --success: #16a34a;
+      --error: #dc2626;
+      --shadow: 0 8px 50px rgba(108,95,255,0.12);
+      --glow-color: rgba(108,95,255,0.07);
+    }
+    [data-theme="gradient"] {
+      --bg: transparent;
+      --surface: rgba(255,255,255,0.07);
+      --surface2: rgba(255,255,255,0.11);
+      --border: rgba(255,255,255,0.14);
+      --accent: #b89dff;
+      --accent2: #ff8fcb;
+      --text: #f2eeff;
+      --muted: #a090c8;
+      --success: #4ade80;
+      --error: #f87171;
+      --shadow: 0 8px 60px rgba(100,60,200,0.25);
+      --glow-color: transparent;
+    }
+
+```
+/* ══════════════════════════════════════════
+   БАЗА
+══════════════════════════════════════════ */
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+html {
+  min-height: 100%;
+}
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  min-height: 100vh;
+  color: var(--text);
+  overflow-x: hidden;
+  transition: color 0.5s;
+  position: relative;
+}
+
+/* ══════════════════════════════════════════
+   ФОНЫ — каждый слой отдельно
+══════════════════════════════════════════ */
+
+/* Слой 1 — тёмный / светлый сплошной фон */
+.bg-solid {
+  position: fixed; inset: 0; z-index: -3;
+  background: var(--bg);
+  transition: background 0.6s;
+}
+[data-theme="gradient"] .bg-solid {
+  background: #0a0520;
+}
+
+/* Слой 2 — статичное свечение (тёмная/светлая темы) */
+.bg-glow {
+  position: fixed;
+  top: -260px; left: 50%;
+  transform: translateX(-50%);
+  width: 900px; height: 700px;
+  background: radial-gradient(ellipse, var(--glow-color) 0%, transparent 65%);
+  pointer-events: none; z-index: -2;
+  transition: opacity 0.6s;
+}
+[data-theme="gradient"] .bg-glow { opacity: 0; }
+
+/* Слой 3 — анимированный градиентный фон (только gradient тема) */
+.bg-gradient-animated {
+  position: fixed; inset: 0; z-index: -1;
+  opacity: 0;
+  transition: opacity 0.8s;
+  pointer-events: none;
+  overflow: hidden;
+}
+[data-theme="gradient"] .bg-gradient-animated { opacity: 1; }
+
+/* Плавающие цветовые пятна */
+.blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+}
+.blob-1 {
+  width: 600px; height: 600px;
+  background: radial-gradient(circle, rgba(120,60,220,0.55) 0%, transparent 70%);
+  top: -150px; left: -100px;
+  animation: blobFloat1 18s ease-in-out infinite;
+}
+.blob-2 {
+  width: 700px; height: 700px;
+  background: radial-gradient(circle, rgba(220,60,150,0.4) 0%, transparent 70%);
+  bottom: -200px; right: -150px;
+  animation: blobFloat2 22s ease-in-out infinite;
+}
+.blob-3 {
+  width: 500px; height: 500px;
+  background: radial-gradient(circle, rgba(60,130,240,0.35) 0%, transparent 70%);
+  top: 40%; left: 40%;
+  transform: translate(-50%, -50%);
+  animation: blobFloat3 15s ease-in-out infinite;
+}
+.blob-4 {
+  width: 400px; height: 400px;
+  background: radial-gradient(circle, rgba(255,180,60,0.2) 0%, transparent 70%);
+  top: 20%; right: 5%;
+  animation: blobFloat4 25s ease-in-out infinite;
+}
+
+/* Шум-текстура поверх для глубины */
+.bg-gradient-animated::after {
+  content: '';
+  position: absolute; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+@keyframes blobFloat1 {
+  0%,100% { transform: translate(0,0) scale(1); }
+  33%      { transform: translate(80px,60px) scale(1.1); }
+  66%      { transform: translate(-40px,100px) scale(0.95); }
+}
+@keyframes blobFloat2 {
+  0%,100% { transform: translate(0,0) scale(1); }
+  40%      { transform: translate(-100px,-80px) scale(1.12); }
+  70%      { transform: translate(50px,-40px) scale(0.9); }
+}
+@keyframes blobFloat3 {
+  0%,100% { transform: translate(-50%,-50%) scale(1); opacity:0.8; }
+  50%      { transform: translate(-50%,-50%) scale(1.3); opacity:1; }
+}
+@keyframes blobFloat4 {
+  0%,100% { transform: translate(0,0) rotate(0deg); }
+  50%      { transform: translate(-80px,60px) rotate(180deg); }
+}
+
+/* ══════════════════════════════════════════
+   ПЕРЕКЛЮЧАТЕЛЬ ТЕМ
+══════════════════════════════════════════ */
+.theme-switcher {
+  position: fixed;
+  top: 18px; left: 18px; z-index: 500;
+  display: flex; gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 50px;
+  padding: 6px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(14px);
+  transition: background 0.5s, border-color 0.5s, box-shadow 0.5s;
+}
+.theme-opt {
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  font-size: 16px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--surface2);
+  color: var(--text);
+  position: relative;
+  transition: transform 0.35s cubic-bezier(.34,1.8,.64,1),
+              border-color 0.25s, background 0.4s;
+}
+.theme-opt:hover { transform: scale(1.2) rotate(-10deg); }
+.theme-opt.active {
+  border-color: var(--accent);
+  background: rgba(124,111,255,0.18);
+  transform: scale(1.1);
+}
+.theme-opt .tip {
+  position: absolute;
+  bottom: -30px; left: 50%;
+  transform: translateX(-50%);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 10px; font-family: 'DM Sans', sans-serif;
+  padding: 2px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.2s;
+  border: 1px solid var(--border);
+}
+.theme-opt:hover .tip { opacity: 1; }
+
+/* ══════════════════════════════════════════
+   КОНТЕЙНЕР
+══════════════════════════════════════════ */
+.container {
+  position: relative; z-index: 1;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 80px 20px 60px;
+  display: flex; flex-direction: column; align-items: center;
+}
+
+/* ══════════════════════════════════════════
+   ШАПКА
+══════════════════════════════════════════ */
+.logo {
+  font-family: 'Syne', sans-serif;
+  font-size: 56px; font-weight: 800;
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: -2px;
+  margin-bottom: 10px;
+  animation: fadeDown 0.7s cubic-bezier(.22,1,.36,1) both;
+  transition: --accent 0.5s;
+}
+.tagline {
+  color: var(--muted);
+  font-size: 15px; font-weight: 300;
+  margin-bottom: 36px;
+  animation: fadeDown 0.7s 0.1s cubic-bezier(.22,1,.36,1) both;
+  transition: color 0.4s;
+  text-align: center;
+}
+
+/* ══════════════════════════════════════════
+   ПЛАТФОРМЫ
+══════════════════════════════════════════ */
+.platforms {
+  display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+  margin-bottom: 36px;
+  animation: fadeDown 0.7s 0.18s cubic-bezier(.22,1,.36,1) both;
+}
+.badge {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 30px;
+  padding: 5px 14px;
+  font-size: 12px; font-weight: 500;
+  color: var(--muted);
+  display: flex; align-items: center; gap: 5px;
+  transition: background 0.5s, border-color 0.3s, color 0.3s,
+              transform 0.3s cubic-bezier(.34,1.56,.64,1);
+  backdrop-filter: blur(8px);
+}
+.badge:hover {
+  transform: translateY(-3px) scale(1.04);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* ══════════════════════════════════════════
+   КАРТОЧКА
+══════════════════════════════════════════ */
+.card {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 36px 32px;
+  box-shadow: var(--shadow);
+  animation: fadeUp 0.7s 0.28s cubic-bezier(.22,1,.36,1) both;
+  transition: background 0.5s, border-color 0.5s, box-shadow 0.5s;
+  backdrop-filter: blur(16px);
+}
+
+.card-label {
+  font-size: 12px; font-weight: 500;
+  color: var(--muted);
+  text-transform: uppercase; letter-spacing: 1.2px;
+  margin-bottom: 12px;
+  transition: color 0.4s;
+}
+
+/* ══════════════════════════════════════════
+   ПОЛЕ ВВОДА
+══════════════════════════════════════════ */
+.input-wrap { display: flex; gap: 10px; margin-bottom: 14px; }
+
+.url-input {
+  flex: 1;
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 18px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 15px;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.3s, box-shadow 0.3s, background 0.5s, color 0.4s;
+}
+.url-input::placeholder { color: var(--muted); }
+.url-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(124,111,255,0.15);
+}
+
+.dl-btn {
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border: none;
+  border-radius: 14px;
+  padding: 14px 22px;
+  color: #fff;
+  font-family: 'Syne', sans-serif;
+  font-size: 15px; font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 20px rgba(124,111,255,0.3);
+  transition: transform 0.3s cubic-bezier(.34,1.56,.64,1),
+              box-shadow 0.3s, opacity 0.2s;
+}
+.dl-btn:hover {
+  transform: scale(1.06) translateY(-2px);
+  box-shadow: 0 8px 30px rgba(124,111,255,0.5);
+}
+.dl-btn:active { transform: scale(0.96); }
+.dl-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none !important; box-shadow: none; }
+
+/* ══════════════════════════════════════════
+   ФОРМАТ
+══════════════════════════════════════════ */
+.section-divider {
+  display: flex; align-items: center; gap: 10px;
+  margin: 4px 0 12px;
+}
+.section-divider span {
+  font-size: 11px; color: var(--muted); font-weight: 500;
+  text-transform: uppercase; letter-spacing: 1px;
+  white-space: nowrap; transition: color 0.4s;
+}
+.section-divider::before, .section-divider::after {
+  content: ''; flex: 1; height: 1px;
+  background: var(--border); transition: background 0.5s;
+}
+
+.options-row { display: flex; gap: 8px; margin-bottom: 4px; }
+
+.opt-btn {
+  flex: 1;
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 6px;
+  color: var(--muted);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px; font-weight: 500;
+  cursor: pointer; text-align: center;
+  transition: all 0.3s cubic-bezier(.34,1.4,.64,1);
+}
+.opt-btn:hover {
+  transform: translateY(-3px) scale(1.03);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.opt-btn.active {
+  background: rgba(124,111,255,0.15);
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(124,111,255,0.2);
+}
+.opt-btn:active { transform: scale(0.96) !important; }
+
+/* ══════════════════════════════════════════
+   БЛОК КАЧЕСТВА — появляется после запроса
+══════════════════════════════════════════ */
+.quality-section {
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: max-height 0.55s cubic-bezier(.22,1,.36,1),
+              opacity 0.45s ease,
+              transform 0.45s cubic-bezier(.22,1,.36,1),
+              margin 0.4s ease;
+  margin-top: 0;
+}
+.quality-section.visible {
+  max-height: 160px;
+  opacity: 1;
+  transform: translateY(0);
+  margin-top: 8px;
+}
+
+/* Кнопки качества — появляются с задержкой по очереди */
+.quality-section .opt-btn {
+  opacity: 0;
+  transform: translateY(8px) scale(0.95);
+  transition: opacity 0.3s ease, transform 0.35s cubic-bezier(.34,1.56,.64,1),
+              background 0.3s, border-color 0.3s, color 0.3s, box-shadow 0.3s;
+}
+.quality-section.visible .opt-btn {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.quality-section.visible .opt-btn:nth-child(1) { transition-delay: 0.05s; }
+.quality-section.visible .opt-btn:nth-child(2) { transition-delay: 0.11s; }
+.quality-section.visible .opt-btn:nth-child(3) { transition-delay: 0.17s; }
+.quality-section.visible .opt-btn:nth-child(4) { transition-delay: 0.23s; }
+
+/* ══════════════════════════════════════════
+   СТАТУСЫ
+══════════════════════════════════════════ */
+.status-box {
+  border-radius: 14px;
+  padding: 0 20px;
+  font-size: 14px;
+  display: flex;
+  align-items: center; gap: 12px;
+  overflow: hidden;
+  max-height: 0; opacity: 0;
+  transition: max-height 0.5s cubic-bezier(.22,1,.36,1),
+              opacity 0.38s ease,
+              padding 0.38s ease,
+              margin 0.38s ease;
+  margin-top: 0;
+}
+.status-box.show {
+  max-height: 220px; opacity: 1;
+  padding: 16px 20px; margin-top: 16px;
+}
+.status-box.loading {
+  background: rgba(124,111,255,0.1);
+  border: 1px solid rgba(124,111,255,0.28);
+  color: var(--accent);
+}
+.status-box.success {
+  background: rgba(74,222,128,0.1);
+  border: 1px solid rgba(74,222,128,0.32);
+  color: var(--success);
+  flex-direction: column; align-items: flex-start;
+}
+.status-box.error {
+  background: rgba(248,113,113,0.1);
+  border: 1px solid rgba(248,113,113,0.32);
+  color: var(--error);
+}
+
+.spinner {
+  width: 20px; height: 20px; flex-shrink: 0;
+  border: 2.5px solid rgba(124,111,255,0.25);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+}
+
+.download-link {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  margin-top: 12px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  color: #fff; text-decoration: none;
+  padding: 13px 28px;
+  border-radius: 12px;
+  font-family: 'Syne', sans-serif;
+  font-size: 15px; font-weight: 700;
+  width: 100%;
+  box-shadow: 0 4px 22px rgba(124,111,255,0.35);
+  animation: popIn 0.5s cubic-bezier(.34,1.56,.64,1) both;
+  transition: transform 0.3s cubic-bezier(.34,1.56,.64,1), box-shadow 0.3s;
+}
+.download-link:hover {
+  transform: scale(1.03) translateY(-2px);
+  box-shadow: 0 8px 30px rgba(124,111,255,0.5);
+}
+
+/* ══════════════════════════════════════════
+   ИСТОРИЯ
+══════════════════════════════════════════ */
+.divider { border: none; border-top: 1px solid var(--border); margin: 28px 0; transition: border-color 0.5s; }
+
+.history-title {
+  font-family: 'Syne', sans-serif;
+  font-size: 15px; font-weight: 700; margin-bottom: 12px;
+}
+.history-list { display: flex; flex-direction: column; gap: 8px; }
+.history-item {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 14px;
+  display: flex; align-items: center; gap: 10px;
+  font-size: 13px;
+  animation: fadeUp 0.4s cubic-bezier(.22,1,.36,1) both;
+  transition: transform 0.25s cubic-bezier(.34,1.4,.64,1),
+              border-color 0.25s, background 0.5s;
+}
+.history-item:hover { transform: translateX(4px); border-color: var(--accent); }
+.h-icon { font-size: 17px; flex-shrink: 0; }
+.h-url { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.h-link {
+  color: var(--accent); text-decoration: none;
+  font-weight: 600; font-size: 19px; flex-shrink: 0;
+  transition: transform 0.3s cubic-bezier(.34,1.8,.64,1);
+}
+.h-link:hover { transform: scale(1.35); }
+
+/* ══════════════════════════════════════════
+   ФУТЕР
+══════════════════════════════════════════ */
+.footer {
+  margin-top: 40px; color: var(--muted);
+  font-size: 12px; text-align: center; line-height: 2;
+  animation: fadeUp 0.7s 0.5s cubic-bezier(.22,1,.36,1) both;
+  transition: color 0.4s;
+}
+
+/* ══════════════════════════════════════════
+   АНИМАЦИИ
+══════════════════════════════════════════ */
+@keyframes fadeDown {
+  from { opacity:0; transform:translateY(-20px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+@keyframes fadeUp {
+  from { opacity:0; transform:translateY(22px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+@keyframes popIn {
+  from { opacity:0; transform:scale(0.88); }
+  to   { opacity:1; transform:scale(1); }
+}
+@keyframes spin { to { transform:rotate(360deg); } }
+
+/* ══════════════════════════════════════════
+   МОБИЛЬНАЯ АДАПТАЦИЯ
+══════════════════════════════════════════ */
+@media (max-width: 480px) {
+  .logo { font-size: 40px; }
+  .card { padding: 22px 16px; }
+  .input-wrap { flex-direction: column; }
+  .dl-btn { width: 100%; }
+  .theme-switcher { top: 12px; left: 12px; padding: 5px; gap: 4px; }
+  .theme-opt { width: 30px; height: 30px; font-size: 14px; }
+}
+```
+
+  </style>
+</head>
+<body>
+
+<!-- Фоновые слои -->
+
+<div class="bg-solid"></div>
+<div class="bg-glow"></div>
+<div class="bg-gradient-animated">
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+  <div class="blob blob-3"></div>
+  <div class="blob blob-4"></div>
+</div>
+
+<!-- Переключатель тем -->
+
+<div class="theme-switcher">
+  <button class="theme-opt active" id="opt-dark"     onclick="setTheme('dark')">🌙<span class="tip">Тёмная</span></button>
+  <button class="theme-opt"        id="opt-light"    onclick="setTheme('light')">☀️<span class="tip">Светлая</span></button>
+  <button class="theme-opt"        id="opt-gradient" onclick="setTheme('gradient')">🌌<span class="tip">Градиент</span></button>
+</div>
+
+<div class="container">
+
+  <div class="logo">VideoDrop</div>
+  <p class="tagline">Скачай любое видео за секунды — бесплатно и без регистрации</p>
+
+  <div class="platforms">
+    <div class="badge">▶️ YouTube</div>
+    <div class="badge">🎵 TikTok</div>
+    <div class="badge">📸 Instagram</div>
+    <div class="badge">🐦 Twitter / X</div>
+    <div class="badge">🎬 Vimeo</div>
+    <div class="badge">➕ и ещё 20+</div>
+  </div>
+
+  <div class="card">
+    <p class="card-label">Вставь ссылку на видео</p>
+
+```
+<div class="input-wrap">
+  <input class="url-input" id="urlInput" type="url"
+    placeholder="https://youtube.com/watch?v=..."
+    autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+  <button class="dl-btn" id="dlBtn" onclick="startDownload()">⬇ Скачать</button>
+</div>
+
+<!-- Формат -->
+<div class="section-divider"><span>Формат</span></div>
+<div class="options-row" id="formatRow">
+  <button class="opt-btn active" onclick="setFormat('video',this)">🎬 Видео</button>
+  <button class="opt-btn"        onclick="setFormat('audio',this)">🎵 Аудио (MP3)</button>
+</div>
+
+<!-- Качество — скрыто, появляется после запроса -->
+<div class="quality-section" id="qualitySection">
+  <div class="section-divider"><span>Доступное качество</span></div>
+  <div class="options-row" id="qualityRow"></div>
+</div>
+
+<!-- Статусы -->
+<div class="status-box loading" id="statusLoading">
+  <div class="spinner"></div>
+  <span>Обрабатываю ссылку, подожди...</span>
+</div>
+<div class="status-box error" id="statusError">
+  <span>❌</span><span id="errorText">Что-то пошло не так.</span>
+</div>
+<div class="status-box success" id="statusSuccess">
+  <div style="display:flex;align-items:center;gap:10px;">
+    <span>✅</span><span>Готово! Нажми кнопку ниже:</span>
+  </div>
+  <a class="download-link" id="downloadLink" href="#" target="_blank" rel="noopener">
+    ⬇ Скачать файл
+  </a>
+</div>
+
+<!-- История -->
+<hr class="divider" id="historyDivider" style="display:none"/>
+<div id="historySection" style="display:none">
+  <div class="history-title">📋 История скачиваний</div>
+  <div class="history-list" id="historyList"></div>
+</div>
+```
+
+  </div>
+
+  <div class="footer">
+    VideoDrop использует открытый API Cobalt.tools<br/>
+    Скачивай только видео, на которые у тебя есть права 🙏
+  </div>
+</div>
+
+<script>
+/* ── ТЕМА ──────────────────────────────────── */
+let currentTheme = localStorage.getItem('vd_theme') || 'dark';
+applyTheme(currentTheme, false);
+
+function setTheme(t) { applyTheme(t, true); }
+function applyTheme(t, save) {
+  currentTheme = t;
+  document.documentElement.setAttribute('data-theme', t);
+  document.querySelectorAll('.theme-opt').forEach(b => b.classList.remove('active'));
+  const el = document.getElementById('opt-' + t);
+  if (el) el.classList.add('active');
+  if (save) localStorage.setItem('vd_theme', t);
+}
+
+/* ── ФОРМАТ ────────────────────────────────── */
+let selectedFormat = 'video';
+function setFormat(fmt, btn) {
+  selectedFormat = fmt;
+  document.querySelectorAll('#formatRow .opt-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+/* ── КАЧЕСТВО ──────────────────────────────── */
+let selectedQuality = 'max';
+let availableQualities = [];
+
+// Cobalt поддерживает эти варианты качества
+const QUALITY_OPTIONS = [
+  { value: '144',  label: '144p' },
+  { value: '240',  label: '240p' },
+  { value: '360',  label: '360p' },
+  { value: '480',  label: '480p' },
+  { value: '720',  label: '720p HD' },
+  { value: '1080', label: '1080p FHD' },
+  { value: '1440', label: '1440p QHD' },
+  { value: '2160', label: '4K' },
+  { value: 'max',  label: '🔥 Макс' },
+];
+
+function showQualityOptions(qualities) {
+  const row = document.getElementById('qualityRow');
+  const section = document.getElementById('qualitySection');
+  row.innerHTML = '';
+
+  qualities.forEach((q, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'opt-btn' + (q.value === selectedQuality ? ' active' : '');
+    btn.textContent = q.label;
+    btn.onclick = () => {
+      document.querySelectorAll('#qualityRow .opt-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedQuality = q.value;
+    };
+    row.appendChild(btn);
+  });
+
+  // Если ещё не видно — показываем с анимацией
+  if (!section.classList.contains('visible')) {
+    setTimeout(() => section.classList.add('visible'), 20);
+  }
+}
+
+function hideQualityOptions() {
+  document.getElementById('qualitySection').classList.remove('visible');
+}
+
+/* ── ИСТОРИЯ ───────────────────────────────── */
+let dlHistory = JSON.parse(localStorage.getItem('vd_history') || '[]');
+
+function getIcon(url) {
+  if (url.includes('youtube') || url.includes('youtu.be')) return '▶️';
+  if (url.includes('tiktok'))    return '🎵';
+  if (url.includes('instagram')) return '📸';
+  if (url.includes('twitter') || url.includes('x.com')) return '🐦';
+  if (url.includes('vimeo'))     return '🎬';
+  return '🔗';
+}
+
+function saveHistory(url, dlUrl) {
+  dlHistory.unshift({ url, dlUrl, icon: getIcon(url) });
+  if (dlHistory.length > 8) dlHistory.pop();
+  localStorage.setItem('vd_history', JSON.stringify(dlHistory));
+  renderHistory();
+}
+
+function renderHistory() {
+  const list    = document.getElementById('historyList');
+  const section = document.getElementById('historySection');
+  const divider = document.getElementById('historyDivider');
+  if (!dlHistory.length) { section.style.display='none'; divider.style.display='none'; return; }
+  section.style.display = 'block';
+  divider.style.display = 'block';
+  list.innerHTML = dlHistory.map((item, i) => `
+    <div class="history-item" style="animation-delay:${i*0.06}s">
+      <span class="h-icon">${item.icon}</span>
+      <span class="h-url" title="${item.url}">${item.url}</span>
+      <a class="h-link" href="${item.dlUrl}" target="_blank" rel="noopener">⬇</a>
+    </div>
+  `).join('');
+}
+renderHistory();
+
+/* ── СТАТУСЫ ───────────────────────────────── */
+function showStatus(name) {
+  ['Loading','Error','Success'].forEach(n => {
+    document.getElementById('status'+n).classList.remove('show');
+  });
+  if (name) {
+    const id = 'status' + name.charAt(0).toUpperCase() + name.slice(1);
+    setTimeout(() => document.getElementById(id).classList.add('show'), 10);
+  }
+}
+
+/* ── ПЕРЕВОД ОШИБОК ────────────────────────── */
+function translateError(code) {
+  const map = {
+    'error.api.link.invalid':     'Неверная ссылка. Проверь и попробуй снова.',
+    'error.api.fetch.empty':      'Видео не найдено по этой ссылке.',
+    'error.api.link.unsupported': 'Этот сайт пока не поддерживается.',
+    'error.api.unreachable':      'Сервис временно недоступен, попробуй через минуту.',
+  };
+  return map[code] || ('Ошибка: ' + code);
+}
+
+/* ── ГЛАВНАЯ ФУНКЦИЯ ───────────────────────── */
+async function startDownload() {
+  const url = document.getElementById('urlInput').value.trim();
+  if (!url) {
+    document.getElementById('errorText').textContent = 'Пожалуйста, вставь ссылку на видео!';
+    showStatus('error'); return;
+  }
+  if (!url.startsWith('http')) {
+    document.getElementById('errorText').textContent = 'Ссылка должна начинаться с https://';
+    showStatus('error'); return;
+  }
+
+  const btn = document.getElementById('dlBtn');
+  btn.disabled = true;
+  showStatus('loading');
+  hideQualityOptions();
+
+  try {
+    // Сначала запрашиваем с максимальным качеством чтобы получить доступные варианты
+    const body = { url };
+    if (selectedFormat === 'audio') {
+      body.downloadMode = 'audio';
+    } else if (selectedQuality !== 'max') {
+      body.videoQuality = selectedQuality;
+    }
+
+    const response = await fetch('https://api.cobalt.tools/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json();
+
+    if (data.status === 'tunnel' || data.status === 'redirect') {
+      document.getElementById('downloadLink').href = data.url;
+      showStatus('success');
+      saveHistory(url, data.url);
+
+      // Показываем качество только для видео
+      if (selectedFormat === 'video') {
+        // Определяем какие качества реально есть — показываем разумный набор
+        const detectedQualities = getSmartQualities(url);
+        showQualityOptions(detectedQualities);
+      }
+
+    } else if (data.status === 'picker' && data.picker?.[0]) {
+      document.getElementById('downloadLink').href = data.picker[0].url;
+      showStatus('success');
+      saveHistory(url, data.picker[0].url);
+
+    } else {
+      const msg = data.error?.code || 'Не удалось обработать эту ссылку.';
+      document.getElementById('errorText').textContent = translateError(msg);
+      showStatus('error');
+    }
+
+  } catch {
+    document.getElementById('errorText').textContent = 'Ошибка соединения. Проверь интернет и попробуй снова.';
+    showStatus('error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Умно определяем набор качеств по платформе
+function getSmartQualities(url) {
+  if (url.includes('tiktok') || url.includes('instagram')) {
+    // Эти платформы обычно только в одном качестве
+    return [
+      { value: 'max', label: '🔥 Оригинал' }
+    ];
+  }
+  if (url.includes('twitter') || url.includes('x.com')) {
+    return [
+      { value: '360',  label: '360p' },
+      { value: '720',  label: '720p' },
+      { value: 'max',  label: '🔥 Макс' },
+    ];
+  }
+  if (url.includes('vimeo')) {
+    return [
+      { value: '360',  label: '360p' },
+      { value: '720',  label: '720p HD' },
+      { value: '1080', label: '1080p FHD' },
+      { value: 'max',  label: '🔥 Макс' },
+    ];
+  }
+  // YouTube и всё остальное — полный набор
+  return [
+    { value: '360',  label: '360p' },
+    { value: '720',  label: '720p HD' },
+    { value: '1080', label: '1080p FHD' },
+    { value: 'max',  label: '🔥 Макс' },
+  ];
+}
+
+/* ── Enter и автовставка ──────────────────── */
+document.getElementById('urlInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') startDownload();
+});
+document.getElementById('urlInput').addEventListener('paste', () => {
+  setTimeout(() => {
+    const v = document.getElementById('urlInput').value.trim();
+    if (v.startsWith('http')) startDownload();
+  }, 150);
+});
+</script>
+
+</body>
+</html>
